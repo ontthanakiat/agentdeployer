@@ -58,12 +58,25 @@ copilot-setup --help
 
 ## 🚀 Quick Start
 
+### For VSCode (GitHub Copilot Agents)
+```bash
+# Install all agents
+npx copilot-setup --all
+
+# Install specific agents
+npx copilot-setup --testing --ui-ux
+```
+
+### For Cursor IDE (Rules)
+```bash
+# Install Cursor rules
+npx copilot-setup --cursor-rules
+```
+
+### For Both IDEs
 ```bash
 # Install everything (agents + cursor rules)
 npx copilot-setup --all --cursor-rules
-
-# Or install just what you need
-npx copilot-setup --testing --cursor-rules
 ```
 
 ## 📖 Usage
@@ -78,14 +91,14 @@ npx copilot-setup [options]
 
 | Option | Description |
 |--------|-------------|
-| `--all` | Install all agent categories |
-| `--development` | Install development agents |
-| `--testing` | Install testing agents |
-| `--ui-ux` | Install UI/UX agents |
-| `--business` | Install business agents |
-| `--ci-cd` | Install CI/CD agents |
+| `--all` | Install all agent categories (VSCode) |
+| `--development` | Install development agents (VSCode) |
+| `--testing` | Install testing agents (VSCode) |
+| `--ui-ux` | Install UI/UX agents (VSCode) |
+| `--business` | Install business agents (VSCode) |
+| `--ci-cd` | Install CI/CD agents (VSCode) |
 | `--cursor-rules` | Install Cursor rules for Playwright testing |
-| `--new <name>` | Create a new custom chat mode file |
+| `--new <name>` | Create a new custom chat mode file (VSCode) |
 | `-h, --help` | Show help information |
 
 ## 🎭 Available Agents
@@ -153,34 +166,30 @@ The `--cursor-rules` option installs a comprehensive set of Playwright testing r
 
 ## 💡 Examples
 
-### Install Everything
+### VSCode Users (GitHub Copilot Agents)
 ```bash
-npx copilot-setup --all --cursor-rules
-```
+# Install all agents
+npx copilot-setup --all
 
-### Install Only Testing Tools
-```bash
-npx copilot-setup --testing --cursor-rules
-```
+# Install only testing tools
+npx copilot-setup --testing
 
-### Install Multiple Agents
-```bash
+# Install multiple agents
 npx copilot-setup --testing --ui-ux --business
-```
 
-### Create Custom Agent
-```bash
+# Create custom agent
 npx copilot-setup --new "My Custom Agent"
 ```
 
-### Install Only Cursor Rules
+### Cursor IDE Users (Rules)
 ```bash
+# Install Cursor rules
 npx copilot-setup --cursor-rules
 ```
 
-### Development Workflow
+### Both IDEs
 ```bash
-# For a new Playwright project
+# Install everything (agents + cursor rules)
 npx copilot-setup --all --cursor-rules
 
 # For existing project - just add testing
@@ -217,27 +226,27 @@ your-project/
 ## 🎯 Use Cases
 
 ### 🧪 Test Automation Team
-```bash
-npx copilot-setup --testing --cursor-rules
-```
+**VSCode**: `npx copilot-setup --testing`  
+**Cursor**: `npx copilot-setup --cursor-rules`  
+**Both**: `npx copilot-setup --testing --cursor-rules`  
 Perfect for QA engineers and SDETs working on Playwright test automation.
 
 ### 🎨 Frontend Development Team
-```bash
-npx copilot-setup --ui-ux --testing --cursor-rules
-```
+**VSCode**: `npx copilot-setup --ui-ux --testing`  
+**Cursor**: `npx copilot-setup --cursor-rules`  
+**Both**: `npx copilot-setup --ui-ux --testing --cursor-rules`  
 Ideal for frontend developers who need UI testing and design guidance.
 
 ### 🏢 Full-Stack Development
-```bash
-npx copilot-setup --all --cursor-rules
-```
+**VSCode**: `npx copilot-setup --all`  
+**Cursor**: `npx copilot-setup --cursor-rules`  
+**Both**: `npx copilot-setup --all --cursor-rules`  
 Complete setup for full-stack development teams.
 
 ### 🚀 DevOps & CI/CD
-```bash
-npx copilot-setup --ci-cd --cursor-rules
-```
+**VSCode**: `npx copilot-setup --ci-cd`  
+**Cursor**: `npx copilot-setup --cursor-rules`  
+**Both**: `npx copilot-setup --ci-cd --cursor-rules`  
 Focused on automation and deployment workflows.
 
 ## 🔧 Customization
