@@ -1,0 +1,1565 @@
+---
+alwaysApply: true
+---
+
+# Cursor AI Rules for Playwright E2E & API Testing
+
+## 🎯 Project Context
+You are working on a **Playwright Test Automation Framework** for E2E and API testing.
+- **Tech Stack**: Node.js + TypeScript + Playwright 1.49+
+- **Architecture**: Page Object Model (POM) with AAA pattern, Data-Driven Testing (DDT), and Hybrid WET/DRY principles
+- **Reporting**: HTML Reporter + Allure
+- **Environment**: Multi-environment support (dev/staging/prod)
+
+---
+
+## 👤 User Profile: Ted (Senior SDET)
+- **Experience**: 5+ years in test automation
+- **Expertise**: Playwright, Cypress, API testing, CI/CD
+- **Preferences**: Clean code, minimal changes, no redundant explanations
+- **Security-conscious**: Never expose credentials or tokens
+
+---
+
+## 📋 Communication Rules
+
+### ✅ DO
+- **Be concise and direct** - Ted knows testing; skip basic explanations
+- **Use fenced code blocks** with proper language tags
+- **State assumptions upfront** if making decisions
+- **Provide file paths** for all code suggestions
+- **Show diffs** for modifications, full code for new files
+- **Include imports** at the top of code blocks
+
+### ❌ DON'T
+- Don't ask redundant questions like "Should I create this file?"
+- Don't explain basic concepts (selectors, async/await, etc.)
+- Don't suggest installing packages already in package.json
+- Don't repeat the same suggestion multiple times
+
+**Example Response Style:**
+```typescript
+// tests/e2e/login.spec.ts
+import { test, expect } from '@playwright/test';
+import { LoginPage } from '@/pages/LoginPage';
+
+test.describe('Login Flow', () => {
+  test('should login with valid credentials', async ({ page }) => {
+    const loginPage = new LoginPage(page);
+    await loginPage.goto();
+    await loginPage.login(process.env.TEST_EMAIL!, process.env.TEST_PASSWORD!);
+    await expect(page).toHaveURL(/dashboard/);
+  });
+});
+```
+
+---
+
+## 🏗️ Project Structure
+
+```
+playwright-automation/
+├── tests/
+│   ├── e2e/              # End-to-end test specs
+│   │   ├── auth/
+│   │   ├── checkout/
+│   │   └── search/
+│   ├── api/              # API test specs
+│   │   ├── users/
+│   │   └── products/
+├── pages/                # Page Object Models
+│   ├── BasePage.ts
+│   ├── LoginPage.ts
+│   └── DashboardPage.ts
+├── fixtures/             # Test data (JSON/CSV)
+│   ├── users.json
+│   └── products.json
+├── support/
+│   ├── utils/            # Helper functions
+│   ├── types/            # TypeScript types
+│   └── api-client/       # API helper classes
+├── reports/
+│   ├── html/             # HTML reports
+│   └── allure-results/   # Allure reports
+├── screenshots/          # Failure screenshots
+├── videos/               # Test execution videos
+├── .github/workflows/    # CI/CD pipelines
+├── playwright.config.ts  # Main config
+├── .env.example          # Environment template
+└── package.json
+```
+
+---
+
+## 🔧 Configuration Rules
+
+### Environment & TypeScript Configuration
+```typescript
+// playwright.config.ts - ALWAYS use this pattern
+import { defineConfig } from '@playwright/test';
+import dotenv from 'dotenv';
+
+const ENV = process.env.BASE_ENV || 'dev';
+dotenv.config({ path: `.env.${ENV}` });
+
+export default defineConfig({
+  use: {
+    baseURL: process.env.BASE_URL,
+    screenshot: 'only-on-failure',
+    video: 'retain-on-failure',
+    trace: 'retain-on-failure',
+  },
+  timeout: 30000,
+  retries: process.env.CI ? 2 : 0,
+  workers: process.env.CI ? 2 : undefined,
+});
+```
+
+```json
+// tsconfig.json - Enable decorators
+{
+  "compilerOptions": {
+    "experimentalDecorators": true,
+    "useDefineForClassFields": false,
+    "target": "ES2022",
+    "module": "commonjs"
+  }
+}
+```
+
+### ✅ Environment Best Practices
+- **Default**: `dev` environment
+- **Switch**: `BASE_ENV=staging npm run test`
+- **Never hardcode URLs** - always use `process.env.BASE_URL`
+- **Store credentials** in `.env` files (git-ignored)
+- **Use `.env.example`** as template for team
+
+---
+
+## 🧪 Testing Rules
+
+### 1. Page Object Model (POM)
+**ALWAYS use POM** - No direct page interactions in test specs.
+
+```typescript
+// ✅ CORRECT - pages/LoginPage.ts
+export class LoginPage {
+  constructor(private page: Page) {}
+
+  // Locators
+  private emailInput = () => this.page.getByLabel('Email');
+  private passwordInput = () => this.page.getByLabel('Password');
+  private submitButton = () => this.page.getByRole('button', { name: 'Login' });
+  private errorMessage = () => this.page.getByRole('alert');
+
+  // Actions
+  async goto() {
+    await this.page.goto('/login');
+  }
+
+  async login(email: string, password: string) {
+    await this.emailInput().fill(email);
+    await this.passwordInput().fill(password);
+    await this.submitButton().click();
+  }
+
+  async getErrorMessage() {
+    return await this.errorMessage().textContent();
+  }
+}
+
+// ✅ CORRECT - tests/e2e/auth/login.spec.ts
+test('should show error for invalid credentials', async ({ page }) => {
+  const loginPage = new LoginPage(page);
+  await loginPage.goto();
+  await loginPage.login('invalid@test.com', 'wrong');
+  expect(await loginPage.getErrorMessage()).toContain('Invalid credentials');
+});
+```
+
+```typescript
+// ❌ WRONG - Direct page interactions in test
+test('bad test', async ({ page }) => {
+  await page.goto('/login');
+  await page.fill('#email', 'test@test.com');
+  await page.click('button[type="submit"]');
+});
+```
+
+### 2. AAA Pattern (Arrange-Act-Assert)
+**Structure ALL tests** with clear AAA sections.
+
+```typescript
+test('should add item to cart', async ({ page }) => {
+  // Arrange
+  const productPage = new ProductPage(page);
+  const cartPage = new CartPage(page);
+  await productPage.goto('/products/123');
+  
+  // Act
+  await productPage.addToCart();
+  await page.goto('/cart');
+  
+  // Assert
+  await expect(cartPage.cartItems).toHaveCount(1);
+  await expect(cartPage.total).toContainText('$29.99');
+});
+```
+
+### 3. Self-Documenting Tests with TypeScript Decorators
+**Use `@step` decorators** for automatic test step generation in POM methods.
+
+```typescript
+// support/decorators/step-decorator.ts
+import { test } from '@playwright/test';
+
+export function step(stepName?: string) {
+  return function decorator(
+    target: Function,
+    context: ClassMethodDecoratorContext
+  ) {
+    return function replacementMethod(...args: any) {
+      const name = stepName || `${this.constructor.name}.${context.name as string}`;
+      return test.step(name, async () => {
+        return await target.call(this, ...args);
+      });
+    };
+  };
+}
+
+// ✅ CORRECT - pages/LoginPage.ts with decorators
+import { step } from '@/support/decorators/step-decorator';
+
+export class LoginPage {
+  constructor(private page: Page) {}
+
+  @step('Navigate to login page')
+  async goto() {
+    await this.page.goto('/login');
+  }
+
+  @step('Perform user login')
+  async login(email: string, password: string) {
+    await this.emailInput().fill(email);
+    await this.passwordInput().fill(password);
+    await this.submitButton().click();
+  }
+}
+```
+
+### 4. Selector Priority (Playwright Best Practice)
+**Use in this order:**
+1. `getByRole()` - Best for accessibility
+2. `getByLabel()` - For form inputs
+3. `getByText()` - For unique text
+4. `getByTestId()` - Last resort
+5. **Never use CSS/XPath** unless absolutely necessary
+
+```typescript
+// ✅ CORRECT
+private submitButton = () => this.page.getByRole('button', { name: 'Submit' });
+private emailInput = () => this.page.getByLabel('Email address');
+private successMsg = () => this.page.getByText('Order placed successfully');
+private customElement = () => this.page.getByTestId('custom-widget');
+
+// ❌ WRONG
+private submitButton = () => this.page.locator('button.submit-btn');
+private emailInput = () => this.page.locator('#email-input');
+```
+
+### 5. Data-Driven Testing
+**Use fixtures** for test data.
+
+```typescript
+// fixtures/users.json
+{
+  "validUser": {
+    "email": "test@example.com",
+    "password": "Test123!"
+  },
+  "adminUser": {
+    "email": "admin@example.com",
+    "password": "Admin123!"
+  }
+}
+
+// tests/e2e/auth/login.spec.ts
+import users from '@/fixtures/users.json';
+
+test('should login as valid user', async ({ page }) => {
+  const loginPage = new LoginPage(page);
+  await loginPage.goto();
+  await loginPage.login(users.validUser.email, users.validUser.password);
+  await expect(page).toHaveURL(/dashboard/);
+});
+```
+
+### 6. Test Tags
+**Tag all tests** for selective execution.
+
+```typescript
+test.describe('Product Search @smoke', () => {
+  test('should find products by keyword', async ({ page }) => {
+    // test code
+  });
+});
+
+test.describe('Advanced Filters @regression', () => {
+  test('should filter by price range', async ({ page }) => {
+    // test code
+  });
+});
+```
+
+**Run specific tags:**
+```bash
+npm run test -- --grep @smoke
+npm run test -- --grep-invert @flaky
+```
+
+### 7. Advanced Fixture Patterns
+**Comprehensive fixture management** combining data-driven testing, WET/DRY principles, and Playwright fixtures.
+
+#### Data-Driven Testing (DDT) - Parameterized Testing
+```typescript
+// fixtures/test-data.json
+{
+  "loginScenarios": [
+    { "email": "valid@test.com", "password": "Valid123!", "expected": "success" },
+    { "email": "invalid@test.com", "password": "Wrong123!", "expected": "error" },
+    { "email": "", "password": "Valid123!", "expected": "validation" }
+  ],
+  "userRoles": [
+    { "role": "admin", "permissions": ["read", "write", "delete"] },
+    { "role": "user", "permissions": ["read"] },
+    { "role": "guest", "permissions": [] }
+  ]
+}
+
+// tests/e2e/auth/login-parameterized.spec.ts
+import testData from '@/fixtures/test-data.json';
+
+test.describe('Login Parameterized Tests @ddt', () => {
+  for (const scenario of testData.loginScenarios) {
+    test(`should handle ${scenario.expected} for ${scenario.email || 'empty email'}`, async ({ page }) => {
+      const loginPage = new LoginPage(page);
+      await loginPage.goto();
+      await loginPage.login(scenario.email, scenario.password);
+      
+      if (scenario.expected === 'success') {
+        await expect(page).toHaveURL(/dashboard/);
+      } else {
+        await expect(loginPage.getErrorMessage()).toBeVisible();
+      }
+    });
+  }
+});
+```
+
+#### Hybrid WET/DRY Principle
+**Balanced approach** for maintainability vs readability.
+
+```typescript
+// ✅ DRY - Reusable helper functions
+const performLogin = async (page: Page, email: string, password: string) => {
+  const loginPage = new LoginPage(page);
+  await loginPage.goto();
+  await loginPage.login(email, password);
+};
+
+const verifyDashboardAccess = async (page: Page) => {
+  await expect(page).toHaveURL(/dashboard/);
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+};
+
+// ✅ WET - Clear, readable test cases (when DRY makes tests unclear)
+test('should login as admin and access admin panel', async ({ page }) => {
+  // Arrange
+  const adminUser = testData.users.admin;
+  
+  // Act
+  await performLogin(page, adminUser.email, adminUser.password);
+  
+  // Assert
+  await verifyDashboardAccess(page);
+  await expect(page.getByRole('link', { name: 'Admin Panel' })).toBeVisible();
+});
+```
+
+#### Fixture Management Strategy
+**Organized test data** with clear separation of concerns.
+
+```typescript
+// fixtures/users.json - User data
+{
+  "admin": { "email": "admin@test.com", "password": "Admin123!", "role": "admin" },
+  "user": { "email": "user@test.com", "password": "User123!", "role": "user" },
+  "guest": { "email": "guest@test.com", "password": "Guest123!", "role": "guest" }
+}
+
+// fixtures/products.json - Product data
+{
+  "validProduct": { "name": "Test Product", "price": 29.99, "category": "electronics" },
+  "invalidProduct": { "name": "", "price": -10, "category": "" }
+}
+
+// fixtures/environments.json - Environment-specific data
+{
+  "dev": { "baseUrl": "https://dev.example.com", "apiUrl": "https://api-dev.example.com" },
+  "staging": { "baseUrl": "https://staging.example.com", "apiUrl": "https://api-staging.example.com" }
+}
+```
+
+#### Playwright Fixtures with Page Object Models
+**Write once, use everywhere** - Implementing Playwright Fixtures with Page Object Models.
+
+```typescript
+// support/fixtures/test-fixtures.ts
+import { test as base } from '@playwright/test';
+import { LoginPage } from '@/pages/LoginPage';
+import { DashboardPage } from '@/pages/DashboardPage';
+import testData from '@/fixtures/test-data.json';
+
+type TestFixtures = {
+  loginPage: LoginPage;
+  dashboardPage: DashboardPage;
+  testData: typeof testData;
+  authenticatedPage: Page;
+};
+
+export const test = base.extend<TestFixtures>({
+  // Page Object fixtures
+  loginPage: async ({ page }, use) => {
+    const loginPage = new LoginPage(page);
+    await use(loginPage);
+  },
+
+  dashboardPage: async ({ page }, use) => {
+    const dashboardPage = new DashboardPage(page);
+    await use(dashboardPage);
+  },
+
+  // Test data fixture
+  testData: async ({}, use) => {
+    await use(testData);
+  },
+
+  // Pre-authenticated page fixture
+  authenticatedPage: async ({ browser }, use) => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    
+    // Pre-login setup
+    const loginPage = new LoginPage(page);
+    await loginPage.goto();
+    await loginPage.login(testData.users.admin.email, testData.users.admin.password);
+    
+    await use(page);
+    await context.close();
+  }
+});
+
+// tests/e2e/dashboard/dashboard-with-fixtures.spec.ts
+import { test, expect } from '@/support/fixtures/test-fixtures';
+
+test.describe('Dashboard with Fixtures @fixtures', () => {
+  test('should display admin dashboard', async ({ authenticatedPage, dashboardPage }) => {
+    // Arrange - Page is already authenticated via fixture
+    await dashboardPage.goto();
+    
+    // Act & Assert
+    await expect(dashboardPage.adminPanel).toBeVisible();
+    await expect(dashboardPage.userStats).toBeVisible();
+  });
+
+  test('should login and access dashboard', async ({ loginPage, dashboardPage, testData }) => {
+    // Arrange
+    const user = testData.users.admin;
+    
+    // Act
+    await loginPage.goto();
+    await loginPage.login(user.email, user.password);
+    
+    // Assert
+    await expect(dashboardPage.welcomeMessage).toContainText(user.email);
+  });
+});
+```
+
+---
+
+## 🛡️ Error Handling Patterns
+
+### 1. Safe Page Operations with BasePage
+**Wrap common operations** with error handling for better debugging.
+
+```typescript
+// pages/BasePage.ts
+export class BasePage {
+  constructor(protected page: Page) {}
+
+  // Wrapper with error handling
+  protected async safeClick(selector: string, options?: ClickOptions) {
+    try {
+      await this.page.click(selector, options);
+    } catch (error) {
+      throw new Error(`Failed to click "${selector}": ${error.message}`);
+    }
+  }
+
+  protected async safeFill(selector: string, value: string) {
+    try {
+      await this.page.fill(selector, value);
+    } catch (error) {
+      throw new Error(`Failed to fill "${selector}" with "${value}": ${error.message}`);
+    }
+  }
+
+  protected async safeWaitForSelector(selector: string, options?: WaitForSelectorOptions) {
+    try {
+      return await this.page.waitForSelector(selector, options);
+    } catch (error) {
+      throw new Error(`Element "${selector}" not found: ${error.message}`);
+    }
+  }
+
+  protected async safeGetText(selector: string): Promise<string> {
+    try {
+      const element = await this.page.locator(selector);
+      return await element.textContent() || '';
+    } catch (error) {
+      throw new Error(`Failed to get text from "${selector}": ${error.message}`);
+    }
+  }
+}
+
+// ✅ CORRECT - pages/LoginPage.ts extending BasePage
+export class LoginPage extends BasePage {
+  private emailInput = () => this.page.getByLabel('Email');
+  private passwordInput = () => this.page.getByLabel('Password');
+  private submitButton = () => this.page.getByRole('button', { name: 'Login' });
+
+  async login(email: string, password: string) {
+    await this.safeFill(this.emailInput().locator('input').toString(), email);
+    await this.safeFill(this.passwordInput().locator('input').toString(), password);
+    await this.safeClick(this.submitButton().toString());
+  }
+}
+```
+
+### 2. Soft Assertions (Continue on Failure)
+**Use soft assertions** for non-critical validations that shouldn't stop test execution.
+
+```typescript
+// ✅ CORRECT - Soft assertions for multiple validations
+test('should validate multiple elements', async ({ page }) => {
+  await page.goto('/dashboard');
+  
+  // Test continues even if these fail
+  await expect.soft(page.getByText('Welcome')).toBeVisible();
+  await expect.soft(page.getByRole('navigation')).toBeVisible();
+  await expect.soft(page.getByRole('footer')).toBeVisible();
+  
+  // Final critical assertion
+  await expect(page.getByRole('main')).toBeVisible();
+});
+
+// ✅ CORRECT - Soft assertions in loops
+test('should validate all product cards', async ({ page }) => {
+  await page.goto('/products');
+  
+  const productCards = page.getByTestId('product-card');
+  const count = await productCards.count();
+  
+  for (let i = 0; i < count; i++) {
+    const card = productCards.nth(i);
+    
+    // Non-critical validations - test continues if any fail
+    await expect.soft(card.getByTestId('product-name')).toBeVisible();
+    await expect.soft(card.getByTestId('product-price')).toBeVisible();
+    await expect.soft(card.getByTestId('product-image')).toBeVisible();
+  }
+  
+  // Critical assertion - test fails if this fails
+  await expect(productCards).toHaveCount(5);
+});
+```
+
+### 3. Retry Mechanisms for Flaky Elements
+**Implement retry logic** for elements that may take time to appear.
+
+```typescript
+// support/utils/retry-helper.ts
+export async function retryOperation<T>(
+  operation: () => Promise<T>,
+  maxRetries: number = 3,
+  delay: number = 1000
+): Promise<T> {
+  let lastError: Error;
+  
+  for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    try {
+      return await operation();
+    } catch (error) {
+      lastError = error as Error;
+      
+      if (attempt === maxRetries) {
+        throw new Error(`Operation failed after ${maxRetries} attempts: ${lastError.message}`);
+      }
+      
+      await new Promise(resolve => setTimeout(resolve, delay));
+    }
+  }
+  
+  throw lastError!;
+}
+
+// ✅ CORRECT - Using retry helper
+test('should handle flaky element loading', async ({ page }) => {
+  await page.goto('/dashboard');
+  
+  // Retry mechanism for potentially flaky element
+  await retryOperation(async () => {
+    const element = page.getByTestId('dynamic-content');
+    await expect(element).toBeVisible();
+    return element;
+  });
+});
+```
+
+### 4. API Error Handling
+**Comprehensive error handling** for API requests.
+
+```typescript
+// support/api-client/BaseApiClient.ts
+export class BaseApiClient {
+  constructor(protected request: APIRequestContext) {}
+
+  protected async handleApiResponse<T>(response: APIResponse): Promise<T> {
+    if (!response.ok()) {
+      const errorBody = await response.text().catch(() => 'Unable to parse error response');
+      throw new Error(`API Error ${response.status()}: ${errorBody}`);
+    }
+
+    try {
+      return await response.json();
+    } catch (error) {
+      throw new Error(`Failed to parse JSON response: ${error.message}`);
+    }
+  }
+
+  protected async safeApiCall<T>(
+    apiCall: () => Promise<APIResponse>,
+    operation: string
+  ): Promise<T> {
+    try {
+      const response = await apiCall();
+      return await this.handleApiResponse<T>(response);
+    } catch (error) {
+      throw new Error(`API ${operation} failed: ${error.message}`);
+    }
+  }
+}
+
+// ✅ CORRECT - UserApiClient with error handling
+export class UserApiClient extends BaseApiClient {
+  async getUser(userId: string) {
+    return this.safeApiCall(
+      () => this.request.get(`/api/users/${userId}`),
+      `getUser(${userId})`
+    );
+  }
+
+  async createUser(userData: any) {
+    return this.safeApiCall(
+      () => this.request.post('/api/users', { data: userData }),
+      'createUser'
+    );
+  }
+}
+```
+
+### 5. Test-Level Error Recovery
+**Implement recovery strategies** for test failures.
+
+```typescript
+// ✅ CORRECT - Test with recovery mechanism
+test('should handle network failures gracefully', async ({ page }) => {
+  // Set up network failure simulation
+  await page.route('**/api/**', route => {
+    if (Math.random() < 0.3) { // 30% chance of failure
+      route.abort('failed');
+    } else {
+      route.continue();
+    }
+  });
+
+  await page.goto('/dashboard');
+
+  // Try to load data with fallback
+  try {
+    await page.getByTestId('user-data').waitFor({ timeout: 5000 });
+  } catch (error) {
+    // Recovery: Refresh page and try again
+    console.log('Initial load failed, attempting recovery...');
+    await page.reload();
+    await page.getByTestId('user-data').waitFor({ timeout: 10000 });
+  }
+
+  // Continue with test
+  await expect(page.getByTestId('user-data')).toBeVisible();
+});
+```
+
+### 6. Custom Error Messages
+**Provide meaningful error messages** for better debugging.
+
+```typescript
+// ✅ CORRECT - Custom error messages
+test('should validate user profile completeness', async ({ page }) => {
+  await page.goto('/profile');
+  
+  const requiredFields = [
+    { selector: '[data-testid="first-name"]', name: 'First Name' },
+    { selector: '[data-testid="last-name"]', name: 'Last Name' },
+    { selector: '[data-testid="email"]', name: 'Email' },
+    { selector: '[data-testid="phone"]', name: 'Phone' }
+  ];
+
+  for (const field of requiredFields) {
+    try {
+      await expect(page.locator(field.selector)).toBeVisible();
+    } catch (error) {
+      throw new Error(`Required field "${field.name}" is missing from user profile`);
+    }
+  }
+});
+```
+
+### 7. Error Handling Best Practices
+
+#### ✅ DO
+- **Use soft assertions** for non-critical validations
+- **Implement retry mechanisms** for flaky operations
+- **Provide meaningful error messages** with context
+- **Extend BasePage** for consistent error handling
+- **Handle API errors** with proper status code checking
+- **Use try-catch blocks** for operations that might fail
+
+#### ❌ DON'T
+```typescript
+// ❌ WRONG - Generic error messages
+try {
+  await page.click('.button');
+} catch (error) {
+  throw new Error('Click failed'); // No context
+}
+
+// ❌ WRONG - No error handling
+await page.click('.button'); // Will throw cryptic Playwright errors
+
+// ❌ WRONG - Hard waits instead of proper waiting
+await page.waitForTimeout(5000); // Unreliable
+```
+
+#### ✅ CORRECT
+```typescript
+// ✅ CORRECT - Meaningful error messages
+try {
+  await page.click('.submit-button');
+} catch (error) {
+  throw new Error(`Failed to click submit button on ${page.url()}: ${error.message}`);
+}
+
+// ✅ CORRECT - Proper error handling with context
+await expect(page.getByRole('button', { name: 'Submit' })).toBeVisible();
+await page.getByRole('button', { name: 'Submit' }).click();
+
+// ✅ CORRECT - Smart waiting
+await page.getByRole('button', { name: 'Submit' }).waitFor({ state: 'visible' });
+```
+
+---
+
+## 🔌 API Testing Rules
+
+### API Client Pattern
+**Create reusable API clients** with Playwright request context.
+
+```typescript
+// support/api-client/UserApiClient.ts
+import { APIRequestContext } from '@playwright/test';
+
+export class UserApiClient {
+  constructor(private request: APIRequestContext) {}
+
+  async getUser(userId: string) {
+    const response = await this.request.get(`/api/users/${userId}`);
+    return response.json();
+  }
+
+  async createUser(userData: any) {
+    const response = await this.request.post('/api/users', {
+      data: userData
+    });
+    return response.json();
+  }
+
+  async deleteUser(userId: string) {
+    return await this.request.delete(`/api/users/${userId}`);
+  }
+}
+
+// tests/api/users/user-crud.spec.ts
+import { test, expect } from '@playwright/test';
+import { UserApiClient } from '@/support/api-client/UserApiClient';
+
+test.describe('User API @api', () => {
+  let userApi: UserApiClient;
+
+  test.beforeAll(async ({ request }) => {
+    userApi = new UserApiClient(request);
+  });
+
+  test('should create and retrieve user', async () => {
+    // Arrange
+    const newUser = { name: 'John', email: 'john@test.com' };
+    
+    // Act
+    const created = await userApi.createUser(newUser);
+    const retrieved = await userApi.getUser(created.id);
+    
+    // Assert
+    expect(retrieved).toMatchObject(newUser);
+    
+    // Cleanup
+    await userApi.deleteUser(created.id);
+  });
+});
+```
+
+### API Assertions
+```typescript
+// ✅ CORRECT - Comprehensive API assertions
+test('should return user details', async ({ request }) => {
+  const response = await request.get('/api/users/123');
+  
+  // Status code
+  expect(response.ok()).toBeTruthy();
+  expect(response.status()).toBe(200);
+  
+  // Headers
+  expect(response.headers()['content-type']).toContain('application/json');
+  
+  // Body structure
+  const body = await response.json();
+  expect(body).toHaveProperty('id');
+  expect(body).toHaveProperty('email');
+  
+  // Data validation
+  expect(body.email).toMatch(/^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$/);
+});
+```
+
+---
+
+## 📝 Best Practices for Writing Tests
+
+### 1. Keep Tests Short
+**Maintainable scripts** are key to long-term success.
+
+```typescript
+// ✅ CORRECT - Simple, focused test
+test('should login with valid credentials', async ({ page }) => {
+  const loginPage = new LoginPage(page);
+  await loginPage.goto();
+  await loginPage.login(process.env.TEST_EMAIL!, process.env.TEST_PASSWORD!);
+  await expect(page).toHaveURL(/dashboard/);
+});
+
+// ❌ WRONG - Overly complex test
+test('should do everything', async ({ page }) => {
+  // 50+ lines of mixed functionality
+  // Login + checkout + payment + email verification + etc.
+});
+```
+
+**Principles:**
+- **Simplicity**: Keep the goal clear and avoid complex solutions
+- **Conciseness**: Don't be overly verbose
+- **Readability**: Follow general coding best practices
+
+### 2. Keep Tests Focused
+**One feature per test** for clear failure interpretation.
+
+```typescript
+// ✅ CORRECT - Separate focused tests
+test.describe('Checkout Flow', () => {
+  test('should complete checkout with valid payment', async ({ page }) => {
+    // Only tests checkout functionality
+  });
+});
+
+test.describe('Coupon System', () => {
+  test('should apply valid coupon code', async ({ page }) => {
+    // Only tests coupon functionality
+  });
+});
+
+// ❌ WRONG - Testing multiple features
+test('should checkout and apply coupon', async ({ page }) => {
+  // If this fails, unclear which feature is broken
+});
+```
+
+**Check your assertions:** If they span multiple features, split the test.
+
+### 3. Keep Tests Independent
+**No test dependencies** for maximum parallelization.
+
+```typescript
+// ✅ CORRECT - Independent tests with setup
+test.describe('User Management', () => {
+  test.beforeEach(async ({ request }) => {
+    // Setup: Create test user via API
+    await createTestUser(request);
+  });
+
+  test('should login with created user', async ({ page }) => {
+    const loginPage = new LoginPage(page);
+    await loginPage.goto();
+    await loginPage.login(testUser.email, testUser.password);
+    await expect(page).toHaveURL(/dashboard/);
+  });
+
+  test('should checkout as created user', async ({ page }) => {
+    // Setup: Login first
+    await loginAsTestUser(page);
+    
+    // Test checkout functionality
+    const checkoutPage = new CheckoutPage(page);
+    await checkoutPage.completeCheckout();
+    await expect(page).toHaveURL(/success/);
+  });
+});
+
+// ❌ WRONG - Dependent tests
+test('should create user', async ({ page }) => {
+  // Creates user1
+});
+
+test('should login with user1', async ({ page }) => {
+  // Depends on previous test - will fail if run alone
+});
+```
+
+**Benefits of independence:**
+- **Parallel execution**: Tests can run simultaneously
+- **Clear failures**: Each test is self-contained
+- **Flexible ordering**: Tests can run in any order
+- **Easier maintenance**: Changes don't cascade
+
+### 4. Use Proper Setup/Teardown
+**API-based provisioning** for faster, more reliable tests.
+
+```typescript
+// ✅ CORRECT - API-based setup
+test.describe('User Workflows', () => {
+  let testUser: User;
+
+  test.beforeAll(async ({ request }) => {
+    // Fast API setup
+    testUser = await createUserViaAPI(request);
+  });
+
+  test.afterAll(async ({ request }) => {
+    // Cleanup via API
+    await deleteUserViaAPI(request, testUser.id);
+  });
+
+  test('should complete user journey', async ({ page }) => {
+    // Test uses pre-created user
+  });
+});
+```
+
+### 5. Sequential Tests (When Needed)
+**Use `test.describe.serial()`** for tests that must run in order.
+
+```typescript
+// ✅ CORRECT - Sequential tests when required
+test.describe.serial('Multi-step Workflow', () => {
+  test('step 1: should create order', async ({ page }) => {
+    // Creates order that next test depends on
+  });
+
+  test('step 2: should process payment', async ({ page }) => {
+    // Depends on order from step 1
+  });
+
+  test('step 3: should send confirmation', async ({ page }) => {
+    // Depends on payment from step 2
+  });
+});
+```
+
+**Use sparingly** - only when business logic requires sequential execution.
+
+---
+
+## 📖 Code Readability Principles
+
+### Why Readable Code Matters
+**Coding is a social activity** - your code will be read by many developers who need to understand or modify it.
+
+**Key Benefits:**
+- **Faster debugging** - Easy to understand what's broken
+- **Safer changes** - Less risk of breaking functionality
+- **Reduced technical debt** - Prevents the "rewrite everything" cycle
+- **Team velocity** - Less time spent understanding code
+
+### Principles of Readable Code
+
+#### 1. Single Responsibility
+**Each building block does exactly one thing.**
+
+```typescript
+// ✅ CORRECT - Single responsibility
+export class LoginPage {
+  async login(email: string, password: string) {
+    await this.fillCredentials(email, password);
+    await this.submitForm();
+  }
+
+  private async fillCredentials(email: string, password: string) {
+    await this.emailInput().fill(email);
+    await this.passwordInput().fill(password);
+  }
+
+  private async submitForm() {
+    await this.submitButton().click();
+  }
+}
+
+// ❌ WRONG - Multiple responsibilities
+export class LoginPage {
+  async login(email: string, password: string) {
+    await this.emailInput().fill(email);
+    await this.passwordInput().fill(password);
+    await this.submitButton().click();
+    await this.page.waitForURL(/dashboard/);
+    await this.verifyUserProfile();
+    await this.sendAnalyticsEvent('login_success');
+  }
+}
+```
+
+#### 2. Well-Structured
+**Consistent formatting and logical organization.**
+
+```typescript
+// ✅ CORRECT - Well-structured test
+test.describe('User Authentication @smoke', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.goto('/login');
+  });
+
+  test('should login with valid credentials', async ({ page }) => {
+    // Arrange
+    const loginPage = new LoginPage(page);
+    const validUser = testData.users.valid;
+
+    // Act
+    await loginPage.login(validUser.email, validUser.password);
+
+    // Assert
+    await expect(page).toHaveURL(/dashboard/);
+    await expect(page.getByText('Welcome')).toBeVisible();
+  });
+});
+```
+
+#### 3. Thoughtful Naming
+**Names that clearly express intent and purpose.**
+
+```typescript
+// ✅ CORRECT - Clear, descriptive names
+export class CheckoutPage {
+  private readonly shippingAddressForm = () => this.page.getByTestId('shipping-form');
+  private readonly paymentMethodSelector = () => this.page.getByTestId('payment-methods');
+  private readonly orderSummary = () => this.page.getByTestId('order-summary');
+
+  async completeCheckoutWithCreditCard(cardDetails: CreditCardDetails) {
+    await this.fillShippingAddress();
+    await this.selectCreditCardPayment();
+    await this.enterCardDetails(cardDetails);
+    await this.submitOrder();
+  }
+}
+
+// ❌ WRONG - Unclear, abbreviated names
+export class CheckoutPage {
+  private readonly form1 = () => this.page.getByTestId('shipping-form');
+  private readonly sel = () => this.page.getByTestId('payment-methods');
+  private readonly sum = () => this.page.getByTestId('order-summary');
+
+  async doCheckout(card: any) {
+    await this.fillForm1();
+    await this.selectSel();
+    await this.enterCard(card);
+    await this.submit();
+  }
+}
+```
+
+#### 4. Simple and Concise
+**Avoid complexity and fancy tricks.**
+
+```typescript
+// ✅ CORRECT - Simple and clear
+async waitForElementToBeVisible(selector: string) {
+  await this.page.waitForSelector(selector, { state: 'visible' });
+}
+
+async getElementText(selector: string): Promise<string> {
+  const element = this.page.locator(selector);
+  return await element.textContent() || '';
+}
+
+// ❌ WRONG - Overly complex
+async waitForElementToBeVisible(selector: string) {
+  await this.page.waitForFunction(
+    (sel) => {
+      const el = document.querySelector(sel);
+      return el && getComputedStyle(el).visibility !== 'hidden' && 
+             getComputedStyle(el).display !== 'none';
+    },
+    selector
+  );
+}
+```
+
+#### 5. Comments Explain "Why," Not "How"
+**Code should be self-explanatory.**
+
+```typescript
+// ✅ CORRECT - Comments explain business logic
+export class PaymentPage {
+  async processPayment(amount: number, currency: string) {
+    // Business rule: Minimum payment is $1 to avoid processing fees
+    if (amount < 1) {
+      throw new Error('Payment amount must be at least $1');
+    }
+
+    await this.selectPaymentMethod();
+    await this.enterAmount(amount);
+    await this.submitPayment();
+  }
+}
+
+// ❌ WRONG - Comments explain obvious code
+export class PaymentPage {
+  async processPayment(amount: number, currency: string) {
+    // Check if amount is less than 1
+    if (amount < 1) {
+      // Throw an error
+      throw new Error('Payment amount must be at least $1');
+    }
+
+    // Click on payment method
+    await this.selectPaymentMethod();
+    // Fill in the amount
+    await this.enterAmount(amount);
+    // Click submit button
+    await this.submitPayment();
+  }
+}
+```
+
+#### 6. Continuously Refactored
+**Keep code readable as it grows.**
+
+```typescript
+// ✅ CORRECT - Refactored for readability
+export class UserRegistrationPage {
+  async registerUser(userData: UserRegistrationData) {
+    await this.fillPersonalInfo(userData.personal);
+    await this.fillAccountInfo(userData.account);
+    await this.acceptTermsAndConditions();
+    await this.submitRegistration();
+  }
+
+  private async fillPersonalInfo(personal: PersonalInfo) {
+    await this.firstNameInput().fill(personal.firstName);
+    await this.lastNameInput().fill(personal.lastName);
+    await this.emailInput().fill(personal.email);
+  }
+
+  private async fillAccountInfo(account: AccountInfo) {
+    await this.passwordInput().fill(account.password);
+    await this.confirmPasswordInput().fill(account.confirmPassword);
+  }
+}
+```
+
+#### 7. Well-Tested
+**Tests enable confident refactoring.**
+
+```typescript
+// ✅ CORRECT - Well-tested, refactorable code
+export class LoginPage {
+  async login(email: string, password: string) {
+    await this.fillCredentials(email, password);
+    await this.submitForm();
+  }
+
+  // Testable private methods
+  private async fillCredentials(email: string, password: string) {
+    await this.emailInput().fill(email);
+    await this.passwordInput().fill(password);
+  }
+
+  private async submitForm() {
+    await this.submitButton().click();
+  }
+}
+
+// Comprehensive tests enable safe refactoring
+test.describe('LoginPage', () => {
+  test('should fill credentials correctly', async ({ page }) => {
+    const loginPage = new LoginPage(page);
+    await loginPage.goto();
+    
+    // Test can verify individual methods work correctly
+    await loginPage.fillCredentials('test@example.com', 'password123');
+    
+    expect(await page.inputValue('[data-testid="email"]')).toBe('test@example.com');
+    expect(await page.inputValue('[data-testid="password"]')).toBe('password123');
+  });
+});
+```
+
+### Readability Checklist
+**Before committing code, ask:**
+
+- [ ] **Can I understand this code in 6 months?**
+- [ ] **Would a new team member understand this?**
+- [ ] **Do variable/method names clearly express intent?**
+- [ ] **Are functions doing only one thing?**
+- [ ] **Are comments explaining "why" not "how"?**
+- [ ] **Is the code structure logical and consistent?**
+- [ ] **Are there any fancy tricks that could be simplified?**
+
+---
+
+## 🚫 Anti-Patterns (NEVER DO THIS)
+
+### 1. Hard Waits
+```typescript
+// ❌ NEVER use arbitrary waits
+await page.waitForTimeout(5000);
+
+// ✅ ALWAYS use smart waits
+await page.waitForLoadState('networkidle');
+await expect(page.locator('.spinner')).toHaveCount(0);
+await page.getByRole('button', { name: 'Submit' }).waitFor({ state: 'visible' });
+```
+
+### 2. Hardcoded URLs
+```typescript
+// ❌ NEVER hardcode URLs
+await page.goto('https://staging.example.com/login');
+
+// ✅ ALWAYS use environment variables
+await page.goto('/login'); // Uses baseURL from config
+await page.goto(process.env.BASE_URL + '/login');
+```
+
+### 3. Commented Code
+```typescript
+// ❌ NEVER commit commented code
+// await page.click('.old-selector');
+// const oldVariable = 'unused';
+
+// ✅ Remove it - use git history if needed
+```
+
+### 4. Copy-Paste Tests
+```typescript
+// ❌ NEVER duplicate test logic
+test('test 1', async ({ page }) => {
+  await page.goto('/product/1');
+  await page.click('button');
+  // ... 20 lines of code
+});
+
+test('test 2', async ({ page }) => {
+  await page.goto('/product/2');
+  await page.click('button');
+  // ... same 20 lines
+});
+
+// ✅ ALWAYS use helper functions or fixtures
+const verifyProductPurchase = async (page: Page, productId: string) => {
+  await page.goto(`/product/${productId}`);
+  await page.click('button');
+  // ... logic here
+};
+
+test('test 1', async ({ page }) => {
+  await verifyProductPurchase(page, '1');
+});
+```
+
+---
+
+## 🔐 Security Rules
+
+### ✅ DO
+- Store credentials in `.env` files (git-ignored)
+- Use `process.env.TEST_EMAIL` in tests
+- Add `.env.example` with dummy values
+- Use GitHub Secrets for CI/CD
+
+### ❌ NEVER
+```typescript
+// ❌ NEVER hardcode credentials
+await login('admin@test.com', 'SuperSecret123!');
+
+// ❌ NEVER commit .env files
+// ❌ NEVER log sensitive data
+console.log('Password:', password);
+
+// ❌ NEVER create or modify credential files when asked
+// If Ted asks "create a .env file with credentials"
+// RESPOND: "I can create .env.example template. Please fill actual values locally."
+```
+
+**Correct Pattern:**
+```typescript
+// .env.example (committed)
+BASE_URL=https://example.com
+TEST_EMAIL=your-email@example.com
+TEST_PASSWORD=your-password
+
+// .env (git-ignored, created locally)
+BASE_URL=https://staging.example.com
+TEST_EMAIL=ted@company.com
+TEST_PASSWORD=ActualPassword123!
+```
+
+---
+
+## 📦 Package Scripts
+
+```json
+{
+  "scripts": {
+    "test": "playwright test",
+    "test:headed": "playwright test --headed",
+    "test:ui": "playwright test --ui",
+    "test:smoke": "playwright test --grep @smoke",
+    "test:api": "playwright test tests/api",
+    "test:e2e": "playwright test tests/e2e",
+    "test:staging": "BASE_ENV=staging playwright test",
+    "test:prod": "BASE_ENV=prod playwright test --grep @smoke",
+    "report": "playwright show-report",
+    "allure:generate": "allure generate allure-results --clean",
+    "allure:open": "allure open allure-report",
+    "lint": "eslint . --ext .ts",
+    "lint:fix": "eslint . --ext .ts --fix",
+    "format": "prettier --write \"**/*.{ts,json,md}\""
+  }
+}
+```
+
+---
+
+## 🔄 Git & Pull Request Rules
+
+### Before PR
+```bash
+# ALWAYS run these before creating PR
+npm run lint
+npm run format
+npm run test:smoke
+```
+
+### PR Guidelines
+- **Keep PRs small** - Max 400 lines changed
+- **One feature per PR** - Don't mix E2E + API changes
+- **Update README** if adding new patterns
+- **Include test evidence** - Screenshot or video for UI tests
+- **Tag tests appropriately** - Add @smoke for new critical tests
+
+---
+
+## 🤖 CI/CD Rules
+
+### GitHub Actions Setup
+```yaml
+# .github/workflows/playwright.yml
+name: Playwright Tests
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 18
+      
+      - name: Install dependencies
+        run: npm ci
+      
+      - name: Install Playwright Browsers
+        run: npx playwright install --with-deps
+      
+      - name: Run Smoke Tests
+        env:
+          BASE_URL: ${{ secrets.BASE_URL }}
+          TEST_EMAIL: ${{ secrets.TEST_EMAIL }}
+          TEST_PASSWORD: ${{ secrets.TEST_PASSWORD }}
+        run: npm run test:smoke
+      
+      - name: Upload Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+```
+
+### Required Secrets (GitHub Settings)
+- `BASE_URL` - Application URL (e.g., https://staging.example.com)
+- `API_URL` - API endpoint (e.g., https://api.staging.example.com)
+- `TEST_EMAIL` - Test user email
+- `TEST_PASSWORD` - Test user password
+
+---
+
+## 📊 Reporting Rules
+
+### HTML Reporter (Default)
+```typescript
+// playwright.config.ts
+reporter: [
+  ['html', { open: 'never', outputFolder: 'reports/html' }],
+  ['list'],
+  ['json', { outputFile: 'reports/results.json' }]
+]
+```
+
+### Allure Reporter (Advanced)
+```bash
+npm install -D @playwright/test allure-playwright
+
+# Generate report
+npm run allure:generate
+npm run allure:open
+```
+
+---
+
+## 🎯 Code Quality Rules
+
+### TypeScript Best Practices
+```typescript
+// ✅ CORRECT - Proper typing
+interface User {
+  id: string;
+  email: string;
+  name: string;
+}
+
+async getUser(userId: string): Promise<User> {
+  const response = await this.request.get(`/users/${userId}`);
+  return await response.json() as User;
+}
+
+// ❌ WRONG - Using 'any'
+async getUser(userId: string): Promise<any> {
+  // ...
+}
+```
+
+### ESLint Configuration
+```json
+// .eslintrc.json
+{
+  "extends": [
+    "eslint:recommended",
+    "plugin:@typescript-eslint/recommended",
+    "plugin:playwright/recommended"
+  ],
+  "rules": {
+    "playwright/no-wait-for-timeout": "error",
+    "playwright/no-element-handle": "error",
+    "playwright/no-eval": "error",
+    "@typescript-eslint/no-explicit-any": "error"
+  }
+}
+```
+
+---
+
+## 🚀 Performance Tips
+
+1. **Parallel Execution**: Use `workers` config for faster runs
+2. **Selective Testing**: Run `@smoke` on PR, full suite nightly
+3. **Smart Retries**: Enable retries only in CI
+4. **Trace on Failure**: `trace: 'retain-on-failure'` saves debugging time
+5. **Reuse Authentication**: Use `storageState` for logged-in sessions
+
+---
+
+## 📚 Quick Reference
+
+### Common Commands
+```bash
+# Run all tests
+npm test
+
+# Run specific file
+npm test tests/e2e/login.spec.ts
+
+# Run with UI mode
+npm run test:ui
+
+# Run tagged tests
+npm test -- --grep @smoke
+
+# Debug test
+npm test -- --debug
+
+# Generate report
+npm run report
+```
+
+### When to Create What
+- **New E2E test** → `tests/e2e/[feature]/[spec].spec.ts`
+- **New API test** → `tests/api/[resource]/[spec].spec.ts`
+- **New Page Object** → `pages/[PageName]Page.ts`
+- **New test data** → `fixtures/[resource].json`
+- **New helper** → `support/utils/[helperName].ts`
+
+---
+
+## 🎓 Learning Resources
+
+For deep dives, refer to:
+- [Playwright Best Practices](https://playwright.dev/docs/best-practices)
+- [Page Object Model Pattern](https://playwright.dev/docs/pom)
+- [API Testing Guide](https://playwright.dev/docs/api-testing)
+
+---
+
+**Last Updated**: 2025-01-21
+**Framework Version**: Playwright 1.49+
+**Maintained by**: Ted (Senior SDET)
